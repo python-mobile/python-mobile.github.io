@@ -1,0 +1,142 @@
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Crawling with Scrapy
+
+Scrapy and everything it needs, such as Twisted, lxml and cryptography, run on both platforms. Add it to your
+`requirements.txt`:
+
+```text title="requirements.txt"
+scrapy
+```
+
+An app starts Python once, so run spiders in a way that works more than once. That is `AsyncCrawlerRunner` with
+`TWISTED_REACTOR_ENABLED` off.
+
+:::warning Don't use `CrawlerProcess`
+It works only for one crawl per app start.
+:::
+
+## A spider
+
+```python title="python/shop.py"
+import asyncio
+
+import scrapy
+from scrapy.crawler import AsyncCrawlerRunner
+
+
+SETTINGS = {
+    "TWISTED_REACTOR_ENABLED": False,
+    "REMOTE_CONTROL_ENABLED": False,  # a local server for developer tools, which an app doesn't need
+}
+
+
+class BookSpider(scrapy.Spider):
+    name = "books"
+    start_urls = ["https://books.toscrape.com/"]
+
+    def __init__(self, found, **kwargs):
+        super().__init__(**kwargs)
+        self.found = found
+
+    def parse(self, response):
+        self.found += response.css("h3 a::attr(title)").getall()
+
+
+def titles():
+    async def crawl():
+        found = []
+        await AsyncCrawlerRunner(SETTINGS).crawl(BookSpider, found=found)
+        return found
+
+    return asyncio.run(crawl())
+```
+
+## Run it
+
+**Swift**
+
+```swift
+let titles = try await Python.shared.call("shop", "titles").arrayValue
+```
+
+**Kotlin**
+
+```kotlin
+val titles = Python.call("shop", "titles").arrayValue
+```
+
+**TypeScript**
+
+```ts
+const titles = await Python.call<string[]>('shop', 'titles');
+```
+
+On Android, the app needs the [internet permission](https://python-mobile.github.io/guide/android.md#internet-access).
+
+Other calls wait until the crawl ends. If your app needs Python in the meantime, run the crawl in a
+`threading.Thread` and ask for its result later.
+
+## Make the app smaller
+
+Crawling needs only a part of Twisted and lxml. This list leaves out the rest:
+
+**Android**
+
+```kotlin title="app/build.gradle.kts"
+pythonMobile {
+    exclude = listOf(
+        "**/tests", "**/test",
+        "twisted/conch", "twisted/mail", "twisted/names", "twisted/trial", "twisted/words",
+        "lxml/includes", "lxml/objectify*.so", "lxml/html/diff*.so",
+    )
+    sources = false
+    developerTools = false
+}
+```
+
+**iOS**
+
+```bash
+python-mobile sync --no-sources \
+  --exclude '**/tests' --exclude '**/test' \
+  --exclude twisted/conch --exclude twisted/mail --exclude twisted/names \
+  --exclude twisted/trial --exclude twisted/words \
+  --exclude lxml/includes --exclude 'lxml/objectify*.so' --exclude 'lxml/html/diff*.so'
+```
+
+**React Native**
+
+```ts title="python-mobile.config.ts"
+import { defineConfig } from 'python-mobile-react-native/config';
+
+export default defineConfig({
+  exclude: [
+    ...['**/tests', '**/test'],
+    ...['twisted/conch', 'twisted/mail', 'twisted/names', 'twisted/trial', 'twisted/words'],
+    ...['lxml/includes', 'lxml/objectify*.so', 'lxml/html/diff*.so'],
+  ],
+  sources: false,
+  developerTools: false,
+});
+```
+
+Scrapy loads a console for developers, which needs `twisted/conch`. So name the extensions that it should load instead:
+
+```python title="python/shop.py"
+SETTINGS = {
+    "TWISTED_REACTOR_ENABLED": False,
+    "EXTENSIONS_BASE": {
+        "scrapy.extensions.corestats.CoreStats": 0,
+        "scrapy.extensions.feedexport.FeedExporter": 0,  # for the setting FEEDS
+    },
+}
+```
+
+Other settings of Scrapy, such as `AUTOTHROTTLE_ENABLED`, have an extension of their own. Add it if you use them.
+
+:::warning Keep `aiohttp`
+Scrapy downloads with it when `TWISTED_REACTOR_ENABLED` is off. Without it, a crawl ends without any result.
+:::
+
+See [A smaller app](https://python-mobile.github.io/guide/app-size.md) for what this saves, and what else you can leave out.

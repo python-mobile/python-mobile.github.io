@@ -1,0 +1,43 @@
+# python-mobile
+
+> Real CPython inside iOS, Android and React Native apps, with packages from PyPI.
+
+## Guide
+
+- [Introduction](https://python-mobile.github.io/guide/introduction.md): What python-mobile is, what it contains and what it needs.
+- [Install on iOS](https://python-mobile.github.io/guide/ios.md): Add python-mobile to an iOS app with Swift Package Manager or CocoaPods.
+- [Install on Android](https://python-mobile.github.io/guide/android.md): Add python-mobile to an Android app with its Gradle plugin.
+- [Your Python code](https://python-mobile.github.io/guide/python-code.md): Where your own Python modules belong on iOS and Android.
+- [Calling Python](https://python-mobile.github.io/guide/calling-python.md): Values, errors, threads and output when Swift and Kotlin call Python.
+- [Packages from PyPI](https://python-mobile.github.io/guide/packages.md): Add packages from PyPI to an iOS or Android app with a requirements.txt.
+- [Crawling with Scrapy](https://python-mobile.github.io/guide/scrapy.md): Run Scrapy spiders inside an iOS or Android app, more than once per start.
+- [Run a server](https://python-mobile.github.io/guide/server.md): Run a web server in Python inside an iOS or Android app, and keep it alive when the phone is locked.
+- [A smaller app](https://python-mobile.github.io/guide/app-size.md): Leave tests, sources and developer tools out of an app with Python, and see how much smaller it gets.
+- [Limits of a phone](https://python-mobile.github.io/guide/limits.md): What Python can't do inside an iOS or Android app.
+- [Troubleshooting](https://python-mobile.github.io/guide/troubleshooting.md): Messages from python-mobile, what they mean and what to do.
+- [Versions and updates](https://python-mobile.github.io/guide/versions.md): How python-mobile counts its versions, and how to update.
+
+## React Native
+
+- [python-mobile for React Native](https://python-mobile.github.io/react-native/index.md): python-mobile for React Native. Call real Python from TypeScript on iOS and Android.
+- [Quick start](https://python-mobile.github.io/react-native/quick-start.md): Install python-mobile-react-native, write a Python function and call it.
+- [Your Python code](https://python-mobile.github.io/react-native/python-code.md): Where the Python files of a React Native app belong.
+- [Calling Python](https://python-mobile.github.io/react-native/calling-python.md): Call Python from TypeScript with typed modules, values, errors and threads.
+- [Packages from PyPI](https://python-mobile.github.io/react-native/packages.md): Add packages from PyPI to a React Native app.
+- [Swift Package Manager](https://python-mobile.github.io/react-native/swift-package-manager.md): Use python-mobile-react-native in an iOS app without CocoaPods.
+- [Settings and downloads](https://python-mobile.github.io/react-native/settings.md): Settings of python-mobile-react-native, and where its downloads come from.
+- [Troubleshooting](https://python-mobile.github.io/react-native/troubleshooting.md): Messages from python-mobile-react-native, what they mean and what to do.
+- [TypeScript API](https://python-mobile.github.io/react-native/api.md): Every function and type of python-mobile-react-native.
+
+## Reference
+
+- [Swift](https://python-mobile.github.io/reference/swift.md): Every public type and function of python-mobile for Swift.
+- [Kotlin](https://python-mobile.github.io/reference/kotlin.md): Every public type and function of python-mobile for Kotlin.
+- [Python](https://python-mobile.github.io/reference/python.md): What python-mobile offers to the Python code inside an app.
+- [Gradle plugin](https://python-mobile.github.io/reference/gradle-plugin.md): Settings and tasks of python-mobile's Gradle plugin for Android.
+- [python-mobile command](https://python-mobile.github.io/reference/command-line.md): The command python-mobile, which adds packages from PyPI to an iOS app.
+- [Compiled packages](https://python-mobile.github.io/reference/compiled-packages.md): The packages with compiled code that python-mobile builds for iOS and Android.
+
+## Changelog
+
+- [Changelog](https://python-mobile.github.io/changelog.md): The format follows Keep a Changelog. A new CPython patch release raises the minor version, a new CPython series (3.16) the major version.

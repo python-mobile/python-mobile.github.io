@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunkpython_mobile_website=self.rspackChunkpython_mobile_website||[]).push([[0],{Gs(){}}]);

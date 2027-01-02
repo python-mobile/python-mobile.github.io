@@ -1,0 +1,2594 @@
+---
+url: https://python-mobile.github.io/guide/introduction.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Introduction
+
+python-mobile puts a real Python into your iOS or Android app, as an ordinary dependency. You add it with Swift Package
+Manager, CocoaPods or Gradle, and call Python from Swift or Kotlin. There is no build phase to add.
+
+It is CPython, the same Python that runs on your computer, in version 3.15.3. It isn't a translation of Python into
+another language, and it isn't a server: your code runs on the phone, also without internet.
+
+## What you get
+
+- **The complete standard library:** `ssl`, `sqlite3`, `ctypes`, `asyncio` and the rest.
+- **Packages from PyPI:** list them in a `requirements.txt`. Large ones with compiled code work too, such as Scrapy,
+  lxml and cryptography.
+- **HTTPS certificates and time zones:** phones give Python neither, so both are included.
+- **Calls that don't block:** Python runs on a thread of its own. Swift, Kotlin and TypeScript wait for the result
+  with `await` or a suspending function, and your interface keeps moving.
+
+## What it needs
+
+| | |
+| - | - |
+| iOS | 15 or later, on devices and on Apple silicon and Intel simulators |
+| Android | 7 (API 24) or later, on 64-bit devices and emulators (`arm64-v8a`, `x86_64`) |
+| React Native | 0.80 or later with the New Architecture, through [its own library](https://python-mobile.github.io/react-native/index.md) |
+
+## A first look
+
+Put a Python file into your app:
+
+```python title="python/greetings.py"
+def greet(name, excited=False):
+    return {"text": f"Hello {name}" + ("!" if excited else ""), "length": len(name)}
+```
+
+Then call its function:
+
+**Swift**
+
+```swift
+import PythonMobile
+
+try await Python.shared.start()
+let result = try await Python.shared.call("greetings", "greet", "Ada", keywords: ["excited": true])
+print(result["text"]?.stringValue ?? "")  // Hello Ada!
+```
+
+**Kotlin**
+
+```kotlin
+import io.github.unofficialmohit.pythonmobile.Python
+
+Python.start(context)
+val result = Python.call("greetings", "greet", "Ada", keywords = mapOf("excited" to true))
+println(result["text"]?.stringValue) // Hello Ada!
+```
+
+**TypeScript**
+
+```ts
+import { Python } from 'python-mobile-react-native';
+
+const { text } = await Python.call<{ text: string; length: number }>(
+  'greetings',
+  'greet',
+  ['Ada'],
+  { excited: true }
+);
+console.log(text); // Hello Ada!
+```
+
+## How far it is
+
+:::info Status: first versions
+Every release passes its tests in the iOS simulator and the Android emulator, with Scrapy among them. Tests on real
+phones are still open, so try your app on one before you publish it.
+:::
+
+## Next steps
+
+- [Install it on iOS](https://python-mobile.github.io/guide/ios.md), with Swift Package Manager or CocoaPods
+- [Install it on Android](https://python-mobile.github.io/guide/android.md), with Gradle
+- [Use it in React Native](https://python-mobile.github.io/react-native/quick-start.md), without changes to native files
+
+
+
+---
+url: https://python-mobile.github.io/guide/ios.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Install on iOS
+
+python-mobile runs on iOS 15 and later, on devices and on Apple silicon and Intel simulators.
+
+## Add the library
+
+**Swift Package Manager**
+
+In Xcode, choose **File > Add Package Dependencies** and enter this address:
+
+```text
+https://github.com/unofficialmohit/python-mobile
+```
+
+Add the product `PythonMobile` to your app target. That's all.
+
+**CocoaPods**
+
+The public CocoaPods index no longer accepts new pods, so python-mobile's repository is its own index. Name both
+sources in your `Podfile`:
+
+```ruby title="Podfile"
+source 'https://github.com/unofficialmohit/python-mobile.git'
+source 'https://cdn.cocoapods.org/'
+
+pod 'python-mobile', '~> 0.3'
+```
+
+Then run `pod install`.
+
+:::note Xcode's script sandbox
+The pod sets `ENABLE_USER_SCRIPT_SANDBOXING` to `NO` for your app target, because CocoaPods can't copy any framework
+into an app while Xcode's script sandbox is on. If your target sets it to `YES` itself, remove that. Swift Package
+Manager doesn't need this.
+:::
+
+## Add your Python code
+
+Put your modules into a folder named `python`, and drag that folder into your Xcode project. In the dialog:
+
+1. Choose **Create folder references**, so that it stays a folder inside the app.
+2. Select your app target.
+
+```python title="python/greetings.py"
+def greet(name):
+    return f"Hello {name}"
+```
+
+## Call it
+
+```swift
+import PythonMobile
+import SwiftUI
+
+struct ContentView: View {
+  @State private var text = "Starting Python…"
+
+  var body: some View {
+    Text(text).task {
+      do {
+        try await Python.shared.start()
+        let greeting = try await Python.shared.call("greetings", "greet", "Ada")
+        text = greeting.stringValue ?? ""
+      } catch {
+        text = error.localizedDescription
+      }
+    }
+  }
+}
+```
+
+Starting Python a second time does nothing, so every screen can call `start` before it uses Python.
+
+## Next steps
+
+- [Calling Python](https://python-mobile.github.io/guide/calling-python.md): values, errors and threads
+- [Packages from PyPI](https://python-mobile.github.io/guide/packages.md#ios): `requirements.txt` and `python-mobile sync`
+- [Swift reference](https://python-mobile.github.io/reference/swift.md)
+
+
+
+---
+url: https://python-mobile.github.io/guide/android.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Install on Android
+
+python-mobile runs on Android 7 (API 24) and later, on 64-bit devices and emulators.
+
+## Add the plugin
+
+Add the plugin to your **app's** `build.gradle.kts`. It adds the library too, and it is on Maven Central.
+
+```kotlin title="app/build.gradle.kts"
+plugins {
+    id("com.android.application")
+    id("io.github.unofficialmohit.python-mobile") version "0.3.0"
+}
+```
+
+If Gradle doesn't find the plugin, let it look for plugins on Maven Central too:
+
+```kotlin title="settings.gradle.kts"
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+```
+
+It works with versions 8 and 9 of the Android Gradle plugin. Complete apps are tested with 8.13 and 9.5, and with
+`compileSdk` 34 to 37.
+
+## Limit the processors
+
+Python has no 32-bit version for Android. If your app contains other native libraries, limit it to the processors that
+Python runs on:
+
+```kotlin title="app/build.gradle.kts"
+android {
+    defaultConfig {
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+}
+```
+
+## Add your Python code
+
+Put your modules into `app/src/main/assets/python`:
+
+```python title="app/src/main/assets/python/greetings.py"
+def greet(name):
+    return f"Hello {name}"
+```
+
+They can also stay in [any other folder](https://python-mobile.github.io/guide/python-code.md#android), for example one that your iOS app uses too.
+
+## Call it
+
+`start`, `call` and `run` are suspending functions, so call them from a coroutine. This example uses AndroidX's
+`lifecycleScope`:
+
+```kotlin
+import android.os.Bundle
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import io.github.unofficialmohit.pythonmobile.Python
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val view = TextView(this).also(::setContentView)
+        lifecycleScope.launch {
+            Python.start(applicationContext)
+            view.text = Python.call("greetings", "greet", "Ada").stringValue
+        }
+    }
+}
+```
+
+## Internet access
+
+If your Python code uses the network, declare it in your manifest:
+
+```xml title="app/src/main/AndroidManifest.xml"
+<uses-permission android:name="android.permission.INTERNET" />
+```
+
+The library itself adds only `ACCESS_NETWORK_STATE`, which some packages need to find the DNS servers. Android doesn't
+ask the user about either.
+
+## The first start
+
+Python's library and your packages are copied out of the APK once after every install or update. With Scrapy and its 47
+packages that took 0.25 seconds on a Galaxy S24, and 0.15 in a [smaller app](https://python-mobile.github.io/guide/app-size.md). Later starts took 0.06.
+Emulators and older phones need longer. So start Python early, for example while your first screen appears.
+
+## Next steps
+
+- [Calling Python](https://python-mobile.github.io/guide/calling-python.md): values, errors and threads
+- [Packages from PyPI](https://python-mobile.github.io/guide/packages.md#android): `requirements.txt` and Gradle
+- [Gradle plugin](https://python-mobile.github.io/reference/gradle-plugin.md): all settings and tasks
+
+
+
+---
+url: https://python-mobile.github.io/guide/python-code.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Your Python code
+
+Your modules live in a folder named `python`. Everything in it becomes part of the app: modules, packages with an
+`__init__.py`, and other files such as JSON.
+
+```text
+python/
+├── greetings.py
+└── shop/
+    ├── __init__.py
+    └── prices.json
+```
+
+A file next to your code is a real file on the phone. Read it relative to the module:
+
+```python title="python/shop/__init__.py"
+import json
+from pathlib import Path
+
+PRICES = json.loads((Path(__file__).parent / "prices.json").read_text())
+
+
+def price(name):
+    return PRICES[name]
+```
+
+Call it as `shop` and `price`. A module inside a package has its full name, such as `shop.orders`.
+
+## iOS
+
+Add the folder to your app target. In Xcode, choose **Create folder references**, so that it stays a folder. A new file
+in it then becomes part of the next build by itself.
+
+To use other folders, or more than one, name them when you start Python:
+
+```swift
+let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+let extra = documents.appendingPathComponent("scripts")
+try await Python.shared.start(PythonConfiguration(modulePaths: [extra]))
+```
+
+`modulePaths` replaces the default. To keep the folder `python` of the app, list it too.
+
+## Android
+
+The default is `src/main/assets/python`. With the plugin's setting `modules`, your code can stay anywhere, for example
+in one folder for both platforms:
+
+```kotlin title="app/build.gradle.kts"
+pythonMobile {
+    modules.from("../python")
+}
+```
+
+A folder's contents are copied into the app. Single files work too.
+
+:::warning Folders that start with an underscore
+Android leaves out folders whose name starts with `_`, so avoid those.
+:::
+
+## Statements without a module
+
+`run` executes statements in Python's `__main__` module. Names defined there stay available for later calls:
+
+```swift
+try await Python.shared.run("import math; answer = math.factorial(5)")
+```
+
+```kotlin
+Python.run("import math; answer = math.factorial(5)")
+```
+
+## Environment variables
+
+Both platforms can set values for `os.environ` when Python starts:
+
+```swift
+try await Python.shared.start(PythonConfiguration(environment: ["API_URL": "https://example.com"]))
+```
+
+```kotlin
+Python.start(context, PythonConfiguration(environment = mapOf("API_URL" to "https://example.com")))
+```
+
+
+
+---
+url: https://python-mobile.github.io/guide/calling-python.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Calling Python
+
+`call` imports a module, calls one of its functions and returns the result. Arguments follow the function's name, and
+`keywords` passes arguments by name.
+
+**Swift**
+
+```swift
+let result = try await Python.shared.call("greetings", "greet", "Ada", keywords: ["excited": true])
+```
+
+**Kotlin**
+
+```kotlin
+val result = Python.call("greetings", "greet", "Ada", keywords = mapOf("excited" to true))
+```
+
+Any module works, not only your own: `call("platform", "python_version")` asks the standard library.
+
+## Values
+
+These values convert both ways:
+
+| Python | Swift | Kotlin |
+| - | - | - |
+| `None` | `nil` | `null` |
+| `bool` | `Bool` | `Boolean` |
+| `int` | `Int` | `Long`, and the smaller ones as arguments |
+| `float` | `Double` | `Double`, and `Float` as an argument |
+| `str` | `String` | `String` |
+| `bytes` | `Data` | `ByteArray` |
+| `list` | `Array` | `List` or an array |
+| `dict` with text keys | `Dictionary` | `Map` |
+
+Tuples and sets arrive as lists. A file (`URL` in Swift, `File` in Kotlin) goes to Python as its path.
+
+The result is a `PythonValue`. Ask it for the type you expect, and you get `nil` or `null` if it is something else:
+
+**Swift**
+
+```swift
+result["text"]?.stringValue           // String?
+result["length"]?.intValue            // Int?
+result["items"]?[0]?.doubleValue      // Double?, also if Python returned an int
+```
+
+**Kotlin**
+
+```kotlin
+result["text"]?.stringValue           // String?
+result["length"]?.intValue            // Long?
+result["items"]?.get(0)?.doubleValue  // Double?, also if Python returned an int
+```
+
+Convert anything else in Python first: a dataclass with `dataclasses.asdict`, a date with `isoformat()`.
+
+## Errors
+
+A Python exception becomes an error in your language, with its type, its message and the traceback that Python would
+print.
+
+**Swift**
+
+```swift
+do {
+  try await Python.shared.call("shop", "buy", "book")
+} catch PythonError.exception(let type, let message, let traceback) {
+  print(type, message)  // ValueError, sold out
+  print(traceback)
+}
+```
+
+**Kotlin**
+
+```kotlin
+try {
+    Python.call("shop", "buy", "book")
+} catch (error: PythonException.Raised) {
+    println("${error.type}: ${error.description}") // ValueError: sold out
+    println(error.traceback)
+}
+```
+
+The other errors say that Python hasn't been started, that it couldn't start, or that a result has no counterpart in
+your language. See the [Swift](https://python-mobile.github.io/reference/swift.md#pythonerror) and [Kotlin](https://python-mobile.github.io/reference/kotlin.md#pythonexception) reference.
+
+## Threads
+
+Calls run one after another on one background thread, which Python sees as its main thread. They never block your
+interface.
+
+:::warning Endless tasks
+A call that never returns blocks the ones after it. Start a server or another endless task in a thread from Python:
+
+```python
+import threading
+
+
+def start_server():
+    threading.Thread(target=serve_forever, daemon=True).start()
+```
+
+On an iPhone, [a server needs a little more](https://python-mobile.github.io/guide/server.md).
+:::
+
+## Async functions
+
+`call` returns what the function returns, and an `async def` function returns a coroutine, which has no Swift or Kotlin
+type. Run it in Python:
+
+```python
+import asyncio
+
+
+async def load(url): ...
+
+
+def load_now(url):
+    return asyncio.run(load(url))
+```
+
+In React Native, `Python.call` runs coroutines by itself.
+
+## Output
+
+`print` goes to the system log: Logcat on Android, and Xcode's console or the Console app for iOS. On iOS, this sends
+it to the app's standard output:
+
+```swift
+try await Python.shared.start(PythonConfiguration(output: .standardOutput))
+```
+
+
+
+---
+url: https://python-mobile.github.io/guide/packages.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Packages from PyPI
+
+List the packages that your code imports in a file `requirements.txt`. What those packages need themselves is added for
+you.
+
+```text title="requirements.txt"
+scrapy
+flask==3.1.3
+```
+
+## Which packages work
+
+- **All that are written only in Python.** That is most of PyPI.
+- **Packages with compiled code that offer it for iOS or Android** on PyPI.
+- **The ones that python-mobile compiles itself,** such as `cryptography`, `lxml`, `pillow` and `pydantic-core`. See
+  the [complete list](https://python-mobile.github.io/reference/compiled-packages.md).
+
+For any other package with compiled code, you get a message that names it instead of a broken app.
+
+## Android
+
+Put `requirements.txt` next to your app's `build.gradle.kts`, and build the app as usual. There is nothing to install:
+the plugin downloads what it needs, Python included.
+
+The first build writes the exact versions to `pylock.toml` in the same folder.
+
+:::tip Commit `pylock.toml`
+Then everybody builds the same app. Later builds download nothing until you change `requirements.txt`.
+:::
+
+| You want to | Do this |
+| - | - |
+| Get newer versions | `./gradlew lockPythonPackages --upgrade`. Without it, versions stay as they are |
+| Use a file in another place, for example one for both platforms | `pythonMobile { requirements = file("../requirements.txt") }` |
+| Keep the exact versions in another place | `pythonMobile { lockFile = file("../pylock.android.toml") }` |
+| Use a package that needs a newer Android than 7 | The message says which. Raise `minSdk` if your app can do without older phones |
+
+## iOS
+
+You need a Mac with Xcode, and [uv](https://docs.astral.sh/uv/getting-started/installation/), a small tool that runs
+Python programs. Install the command once:
+
+```bash
+uv tool install --python 3.15 python-mobile-tools
+```
+
+uv downloads Python 3.15 itself if your Mac doesn't have it.
+
+### 1. Run it
+
+Put `requirements.txt` next to your Xcode project, and run this in the same folder:
+
+```bash
+python-mobile sync
+```
+
+It downloads the packages, prepares them for iPhone and simulator, and puts them into a new folder `PythonPackages`.
+The first run for Scrapy, with its 47 other packages, took about a minute.
+
+### 2. Add the folder to your app
+
+This is necessary only the first time.
+
+- **Swift Package Manager:** in Xcode, choose **File > Add Package Dependencies > Add Local**, select `PythonPackages`,
+  and add its product `PythonPackages` to your app target.
+- **CocoaPods:** add `pod 'PythonPackages', :path => 'PythonPackages'` to your Podfile, and run `pod install`.
+
+### 3. Commit the folder
+
+Then your team and your build server need neither uv nor this command. Run `python-mobile sync` again only after you
+change `requirements.txt`.
+
+### Let `pod install` do it
+
+With CocoaPods, add this line to your Podfile, above the first `target`:
+
+```ruby title="Podfile"
+system('python-mobile', 'sync', __dir__, exception: true)
+```
+
+From then on, `pod install` also updates the packages after a change in `requirements.txt`. If nothing changed, the
+line does nothing and needs no internet. Everybody who runs `pod install` then needs uv and the command.
+
+### More options
+
+| You want to | Do this |
+| - | - |
+| Get newer versions | `python-mobile sync --upgrade`. Without it, versions stay as they are |
+| Keep the folder or the exact versions in another place | `python-mobile sync --output generated --lock-file pylock.ios.toml` creates `generated/PythonPackages` |
+| Use a package that needs a newer iOS than 15, such as numpy | `python-mobile sync --ios 17.0`. In a Podfile: `'sync', __dir__, '--ios', '17.0'` |
+
+All options are in the [command's reference](https://python-mobile.github.io/reference/command-line.md).
+
+To leave out what your app doesn't need, such as tests, see [A smaller app](https://python-mobile.github.io/guide/app-size.md).
+
+### Keep the folder out of Git
+
+Scrapy's `PythonPackages` takes about 185 MB on disk. You can commit only the exact versions. Put this into a
+`.gitignore` next to the folder:
+
+```text title=".gitignore"
+PythonPackages/*
+!PythonPackages/pylock.toml
+```
+
+Then everybody runs `python-mobile sync` once after cloning, or just `pod install` with the line above.
+
+## One list for both platforms
+
+Keep one `requirements.txt` above both projects. Point Gradle to it with `requirements`, and run
+`python-mobile sync` in its folder, with `--output` for the place where your Xcode project expects `PythonPackages`.
+
+The exact versions stay apart, one file for each platform, because a package can offer different versions for iOS and
+Android.
+
+
+
+---
+url: https://python-mobile.github.io/guide/scrapy.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Crawling with Scrapy
+
+Scrapy and everything it needs, such as Twisted, lxml and cryptography, run on both platforms. Add it to your
+`requirements.txt`:
+
+```text title="requirements.txt"
+scrapy
+```
+
+An app starts Python once, so run spiders in a way that works more than once. That is `AsyncCrawlerRunner` with
+`TWISTED_REACTOR_ENABLED` off.
+
+:::warning Don't use `CrawlerProcess`
+It works only for one crawl per app start.
+:::
+
+## A spider
+
+```python title="python/shop.py"
+import asyncio
+
+import scrapy
+from scrapy.crawler import AsyncCrawlerRunner
+
+
+SETTINGS = {
+    "TWISTED_REACTOR_ENABLED": False,
+    "REMOTE_CONTROL_ENABLED": False,  # a local server for developer tools, which an app doesn't need
+}
+
+
+class BookSpider(scrapy.Spider):
+    name = "books"
+    start_urls = ["https://books.toscrape.com/"]
+
+    def __init__(self, found, **kwargs):
+        super().__init__(**kwargs)
+        self.found = found
+
+    def parse(self, response):
+        self.found += response.css("h3 a::attr(title)").getall()
+
+
+def titles():
+    async def crawl():
+        found = []
+        await AsyncCrawlerRunner(SETTINGS).crawl(BookSpider, found=found)
+        return found
+
+    return asyncio.run(crawl())
+```
+
+## Run it
+
+**Swift**
+
+```swift
+let titles = try await Python.shared.call("shop", "titles").arrayValue
+```
+
+**Kotlin**
+
+```kotlin
+val titles = Python.call("shop", "titles").arrayValue
+```
+
+**TypeScript**
+
+```ts
+const titles = await Python.call<string[]>('shop', 'titles');
+```
+
+On Android, the app needs the [internet permission](https://python-mobile.github.io/guide/android.md#internet-access).
+
+Other calls wait until the crawl ends. If your app needs Python in the meantime, run the crawl in a
+`threading.Thread` and ask for its result later.
+
+## Make the app smaller
+
+Crawling needs only a part of Twisted and lxml. This list leaves out the rest:
+
+**Android**
+
+```kotlin title="app/build.gradle.kts"
+pythonMobile {
+    exclude = listOf(
+        "**/tests", "**/test",
+        "twisted/conch", "twisted/mail", "twisted/names", "twisted/trial", "twisted/words",
+        "lxml/includes", "lxml/objectify*.so", "lxml/html/diff*.so",
+    )
+    sources = false
+    developerTools = false
+}
+```
+
+**iOS**
+
+```bash
+python-mobile sync --no-sources \
+  --exclude '**/tests' --exclude '**/test' \
+  --exclude twisted/conch --exclude twisted/mail --exclude twisted/names \
+  --exclude twisted/trial --exclude twisted/words \
+  --exclude lxml/includes --exclude 'lxml/objectify*.so' --exclude 'lxml/html/diff*.so'
+```
+
+**React Native**
+
+```ts title="python-mobile.config.ts"
+import { defineConfig } from 'python-mobile-react-native/config';
+
+export default defineConfig({
+  exclude: [
+    ...['**/tests', '**/test'],
+    ...['twisted/conch', 'twisted/mail', 'twisted/names', 'twisted/trial', 'twisted/words'],
+    ...['lxml/includes', 'lxml/objectify*.so', 'lxml/html/diff*.so'],
+  ],
+  sources: false,
+  developerTools: false,
+});
+```
+
+Scrapy loads a console for developers, which needs `twisted/conch`. So name the extensions that it should load instead:
+
+```python title="python/shop.py"
+SETTINGS = {
+    "TWISTED_REACTOR_ENABLED": False,
+    "EXTENSIONS_BASE": {
+        "scrapy.extensions.corestats.CoreStats": 0,
+        "scrapy.extensions.feedexport.FeedExporter": 0,  # for the setting FEEDS
+    },
+}
+```
+
+Other settings of Scrapy, such as `AUTOTHROTTLE_ENABLED`, have an extension of their own. Add it if you use them.
+
+:::warning Keep `aiohttp`
+Scrapy downloads with it when `TWISTED_REACTOR_ENABLED` is off. Without it, a crawl ends without any result.
+:::
+
+See [A smaller app](https://python-mobile.github.io/guide/app-size.md) for what this saves, and what else you can leave out.
+
+
+
+---
+url: https://python-mobile.github.io/guide/server.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Run a server
+
+A server in Python gives a web view or other code in your app an address to talk to. Start it in a thread, because a
+call that never returns [blocks the ones after it](https://python-mobile.github.io/guide/calling-python.md#threads).
+
+## When the phone is locked
+
+If an iPhone is locked while your app is in the background, iOS closes the ports of its servers. The server doesn't
+notice: its thread goes on, but every connection is refused, also after the app has come back. Another app in front does
+no harm as long as the phone isn't locked.
+
+So connect to your own port whenever the app comes back. If that fails, stop the server and start a new one with the
+same address and handler:
+
+```python title="python/server.py"
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from python_mobile.lifecycle import on_resume
+
+server = None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Hello from Python")
+
+
+def start(port=8000):
+    if server is None:
+        serve(("127.0.0.1", port), Handler)
+
+
+def serve(address, handler):
+    global server
+    server = ThreadingHTTPServer(address, handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+@on_resume
+def restart_if_closed():
+    if server is None:
+        return
+    try:
+        socket.create_connection(server.server_address, timeout=2).close()
+    except OSError:
+        server.shutdown()
+        server.server_close()
+        serve(server.server_address, server.RequestHandlerClass)
+```
+
+`shutdown` ends the old thread, and `server_close` gives the port back. The new server has the same address, so the rest
+of your app doesn't need to know about it. Connections that were open are gone. A request that your app sends in the
+moment in which it comes back can be faster than the new server, so let it try again.
+
+## Start it
+
+**Swift**
+
+```swift
+try await Python.shared.call("server", "start")
+```
+
+**Kotlin**
+
+```kotlin
+Python.call("server", "start")
+```
+
+**TypeScript**
+
+```ts
+await Python.call('server', 'start');
+```
+
+On Android, the app needs the [internet permission](https://python-mobile.github.io/guide/android.md#internet-access), also for its own address.
+
+:::warning Other apps can connect too
+`127.0.0.1` keeps other devices out, but not the other apps on the phone. If your server gives out anything private, let
+it ask for a secret that only your app knows.
+:::
+
+## Test it
+
+1. Open the app from the home screen. Don't start it from Xcode: while its debugger is attached, iOS keeps the app
+   running.
+2. Lock the phone for a minute.
+3. Unlock it and open the app again. The server must answer.
+
+## Other work for these moments
+
+`on_resume` has a counterpart, `on_pause`, for example to save something before the app stops. The
+[Python reference](https://python-mobile.github.io/reference/python.md) describes both.
+
+
+
+---
+url: https://python-mobile.github.io/guide/app-size.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# A smaller app
+
+Packages and Python's own library contain a lot that an app never uses: tests, source code, tools for developers. Three
+settings leave it out. Without them, everything stays in.
+
+React Native has [the same settings](https://python-mobile.github.io/react-native/settings.md#exclude).
+
+## What it saves
+
+Measured with Scrapy and its 47 packages:
+
+| Android (arm64) | Everything | Without tests, sources and developer tools | Smallest |
+| - | - | - | - |
+| APK | 64.1 MB | 49.7 MB | 46.4 MB |
+| Unpacked on the phone, besides the APK | 84.5 MB | 35.4 MB | 32.1 MB |
+| First start after an update | 0.25 s | 0.16 s | 0.15 s |
+
+| iOS (iPhone) | Everything | Without tests, sources and developer tools | Smallest |
+| - | - | - | - |
+| Python and packages in the app | 122.6 MB | 72.8 MB | 67.7 MB |
+| The same, compressed | 42.6 MB | 28.0 MB | 26.0 MB |
+
+"Smallest" is the [list for Scrapy](https://python-mobile.github.io/guide/scrapy.md#make-the-app-smaller). The times are the middle of five updates on a
+Galaxy S24. iOS has nothing to unpack, so its first start is like any other.
+
+## Android
+
+```kotlin title="app/build.gradle.kts"
+pythonMobile {
+    exclude = listOf("**/tests", "**/test")
+    sources = false
+    developerTools = false
+}
+```
+
+Then build the app as usual.
+
+## iOS
+
+Give the same settings to the command that creates `PythonPackages`:
+
+```bash
+python-mobile sync --exclude '**/tests' --exclude '**/test' --no-sources
+```
+
+The quotes are necessary, otherwise your terminal replaces the pattern.
+
+### Python itself
+
+`sync` changes only the packages. Python's own library is inside `Python.xcframework`, which comes with python-mobile.
+With CocoaPods, make it smaller in your Podfile:
+
+```ruby title="Podfile"
+post_install do |installer|
+  python = "#{installer.sandbox.root}/python-mobile/build/ios/artifacts/Python.xcframework"
+  system('python-mobile', 'slim-python', python, '--no-sources', '--no-developer-tools', exception: true)
+end
+```
+
+The Swift Package Manager accepts only the original file, so there Python's library stays complete.
+
+## Leave out parts of packages
+
+`exclude` takes patterns. They are seen from the folder that contains all packages, so write a name the way you import
+it, with `/` in place of the dots:
+
+| Pattern | What it leaves out |
+| - | - |
+| `aiohttp` | A whole package |
+| `twisted/conch/ssh` | One part of a package |
+| `**/tests` | Every folder or file with this name, at any depth |
+| `lxml/html/diff*.so` | Files whose name fits. `*` stands for any part of a name |
+
+- **Compiled modules** that match are left out too, as if they had never been there.
+- **A package's version and licence** stay as long as any other file of it does, because other packages ask for them.
+- **A pattern that matches nothing** gives a warning during the build. It's probably misspelt, or the package changed.
+- Only the packages are searched, never your own modules or Python's library.
+
+Small and capital letters count: `**/Tests` doesn't find `tests`.
+
+## Leave out the sources
+
+Python runs compiled files, `.pyc`. The `.py` files next to them are only for reading. Without them:
+
+- Error messages name the file and the line as before, but don't show the text of the line.
+- `inspect.getsource` fails. A few packages need it, for example to compile functions while the app runs.
+
+Your own modules in the folder `python` stay as they are.
+
+## Leave out the developer tools
+
+These parts of Python's library go: `pdb`, `profiling`, `unittest`, `_pyrepl`, the help texts in `pydoc_data`, and
+`_remote_debugging`. On iOS the last one stays, because it's inside of Python's only binary.
+
+`doctest`, `cProfile`, `asyncio`'s command line tools and Scrapy's command line need them and don't work without.
+Crawling does.
+
+:::warning Test your app afterwards
+A missing module shows up only when your code imports it. So try everything in your app that uses Python, on a phone.
+:::
+
+
+
+---
+url: https://python-mobile.github.io/guide/limits.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Limits of a phone
+
+Python itself is complete, but iOS and Android don't let an app do everything that a program on a computer may do.
+
+| | iOS | Android |
+| - | - | - |
+| `subprocess`, `multiprocessing` | fail: an app can't start other programs | restricted by the system |
+| `tkinter` | doesn't exist | doesn't exist |
+| Installing packages while the app runs | not possible | not possible |
+| A server while the phone is locked | iOS closes its port: [start it again](https://python-mobile.github.io/guide/server.md) | keeps its port |
+| 32-bit processors | no such iPhone runs iOS 15 | not supported, Python has no version for them |
+
+## In place of these
+
+- **More than one task at a time:** use `threading` or `asyncio` in place of `multiprocessing`.
+- **A user interface:** build it in SwiftUI, Jetpack Compose or React Native, and call Python for the work behind it.
+- **Packages:** list them in `requirements.txt` before you build the app. See [Packages from PyPI](https://python-mobile.github.io/guide/packages.md).
+- **New Python code without an update of the app:** `modulePaths` accepts any folder with modules. Check first what the
+  App Store and Google Play allow for downloaded code.
+
+## One Python per app
+
+A process holds one interpreter. It starts once, can't be restarted, and keeps its first configuration. If the start
+fails, it fails the same way until the app itself starts again.
+
+
+
+---
+url: https://python-mobile.github.io/guide/troubleshooting.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Troubleshooting
+
+## Packages
+
+### `… has compiled code, but no version for iPhones` (or `Android`)
+
+Neither PyPI nor python-mobile has a build of this package for phones. Look for another package that does the same and
+is written only in Python, or write a recipe for it: the
+[development guide](https://github.com/unofficialmohit/python-mobile/blob/main/docs/DEVELOPMENT.md#packages) explains
+how.
+
+### `… needs iOS 17.0. If your app does too, add --ios 17.0.`
+
+The package works only on newer systems than your app supports. If your app can do without the older ones, raise its
+deployment target and run `python-mobile sync --ios 17.0`.
+
+### `… needs Android API level 26. If your app does too, set minSdk to 26.`
+
+The same for Android: raise `minSdk` in your app's `build.gradle.kts`.
+
+### `No versions fit together`
+
+Two packages want different versions of a third one, or a version in `requirements.txt` doesn't fit to one that
+python-mobile has compiled. It has each compiled package in one version, which the message lists. Remove or loosen the
+`==` in `requirements.txt`.
+
+### `packages from a … aren't supported, only those from a package index`
+
+`requirements.txt` names a folder, a Git repository or an address. Only packages from an index such as PyPI work. Put
+your own code into the folder [`python`](https://python-mobile.github.io/guide/python-code.md) instead.
+
+### `… in exclude matches nothing in the Python packages`
+
+This is only a warning. The pattern is misspelt, or a newer version of the package has no such file anymore. Patterns
+start at the folder with all packages: `lxml/includes`, not `includes`.
+
+### `ModuleNotFoundError` for a part of a package or of Python
+
+Your settings [leave it out](https://python-mobile.github.io/guide/app-size.md). Remove the pattern from `exclude`, or keep the developer tools for modules
+such as `unittest`.
+
+## iOS
+
+### `No such file or directory - python-mobile`
+
+`pod install` can't find the command. Install it with `uv tool install --python 3.15 python-mobile-tools`. If your
+terminal doesn't find it either, run `uv tool update-shell` and open a new terminal.
+
+### `PythonPackages isn't from python-mobile: move or rename it first.`
+
+A folder with this name exists already, and the command doesn't overwrite what it didn't create.
+
+### CocoaPods can't copy a framework
+
+The message mentions the sandbox. Your app target sets `ENABLE_USER_SCRIPT_SANDBOXING` to `YES`: remove that. See
+[Install on iOS](https://python-mobile.github.io/guide/ios.md#add-the-library).
+
+### `ModuleNotFoundError` for your own module
+
+The folder `python` isn't in the app, or Xcode added its files as a group. Remove the reference, add the folder again,
+and choose **Create folder references**.
+
+### A server refuses connections after the phone was locked
+
+iOS has closed its port. Check it when the app comes back, and start the server again: see
+[Run a server](https://python-mobile.github.io/guide/server.md).
+
+## Android
+
+### `Apply python-mobile's plugin to the app, not to a library`
+
+The plugin belongs into the module with `com.android.application`. If you write a library that brings Python to other
+apps, see [`allowLibrary`](https://python-mobile.github.io/reference/gradle-plugin.md#allowlibrary).
+
+### `Python runs on arm64-v8a, x86_64, but this app is only for other processors.`
+
+Your `abiFilters` contain only 32-bit processors. Add `arm64-v8a`, and `x86_64` for emulators.
+
+### The app works on an emulator but not on an old phone
+
+The phone has a 32-bit processor, for which Python has no version. See
+[Limit the processors](https://python-mobile.github.io/guide/android.md#limit-the-processors).
+
+### A module or file is missing
+
+Android leaves out folders whose name starts with `_`. Rename the folder.
+
+### No internet in Python
+
+Declare the [internet permission](https://python-mobile.github.io/guide/android.md#internet-access) in your manifest.
+
+## Calls
+
+### `Python has not been started`
+
+Call `start` before the first `call` or `run`. Calling it more than once is fine.
+
+### A call never returns
+
+An earlier call is still running: calls wait for each other. See [Threads](https://python-mobile.github.io/guide/calling-python.md#threads).
+
+### `The Python result can't be converted`
+
+The function returned something without a counterpart, such as a `datetime` or an object of your own class. Convert it
+in Python first. Keys of dictionaries must be text.
+
+## Nothing here helps
+
+Open an [issue on GitHub](https://github.com/unofficialmohit/python-mobile/issues) with the complete message, your
+`requirements.txt`, and the versions of python-mobile and of Xcode or the Android Gradle plugin.
+
+
+
+---
+url: https://python-mobile.github.io/guide/versions.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Versions and updates
+
+The newest version is **0.3.0**, with CPython 3.15.3. The [changelog](https://python-mobile.github.io/changelog.md) lists what each one brought.
+
+## What a number means
+
+| Change | Example |
+| - | - |
+| A fix, or newer packages | the last number |
+| A new patch version of CPython | the middle number |
+| A new series of CPython, such as 3.16 | the first number, because compiled packages have to be rebuilt |
+
+Released files never change, so an app stays on the version it uses until you update it.
+
+## Update an iOS app
+
+- **Swift Package Manager:** in Xcode, choose **File > Packages > Update to Latest Package Versions**.
+- **CocoaPods:** run `pod repo update`, and then `pod update python-mobile`.
+
+If your app uses packages, update the command too, and run it again:
+
+```bash
+uv tool upgrade python-mobile-tools
+python-mobile sync
+```
+
+## Update an Android app
+
+Raise the version of the plugin. It brings the library in the same version.
+
+```kotlin title="app/build.gradle.kts"
+id("io.github.unofficialmohit.python-mobile") version "0.3.0"
+```
+
+## Where the files come from
+
+| Place | What |
+| - | - |
+| [Releases on GitHub](https://github.com/unofficialmohit/python-mobile/releases) | Python for iOS, and our compiled packages |
+| [Maven Central](https://central.sonatype.com/artifact/io.github.unofficialmohit/python-mobile) | The Android library and its Gradle plugin |
+| [PyPI](https://pypi.org/project/python-mobile-tools/) | The command `python-mobile` |
+| [npm](https://www.npmjs.com/package/python-mobile-react-native) | The library for React Native |
+
+GitHub builds every release, and publishes it only after all tests have passed.
+
+## Licence
+
+python-mobile is under the [MIT licence](https://github.com/unofficialmohit/python-mobile/blob/main/LICENSE). What the
+binaries contain is listed in its
+[notices](https://github.com/unofficialmohit/python-mobile/blob/main/THIRD_PARTY_NOTICES.md).
+
+
+
+---
+url: https://python-mobile.github.io/react-native/index.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# python-mobile for React Native
+
+Real CPython 3.15 inside a React Native app, on Android and iOS, with packages from PyPI. Install it, put Python files
+into a folder, and call them from TypeScript. There is nothing to change in `android/` or `ios/`.
+
+```python title="python/greetings.py"
+def greet(name, excited=False):
+    return {"text": f"Hello {name}" + ("!" if excited else ""), "length": len(name)}
+```
+
+```ts
+import { Python } from 'python-mobile-react-native';
+
+const { text } = await Python.call<{ text: string; length: number }>(
+  'greetings',
+  'greet',
+  ['Ada'],
+  { excited: true }
+);
+console.log(text); // Hello Ada!
+```
+
+## What it needs
+
+| | |
+| - | - |
+| React Native | 0.80 or later with the New Architecture |
+| Android | 7 (API 24) or later, on 64-bit devices (`arm64-v8a`, `x86_64`) |
+| iOS | the oldest version that your React Native supports, on devices and simulators, with CocoaPods, or with the Swift Package Manager from React Native 0.88 |
+
+Python has no 32-bit version for Android. An app can still support such phones: there `Python.start` fails, and
+everything else works.
+
+:::note Expo
+Expo Go can't load native libraries. Use a development build.
+:::
+
+## New versions of React Native
+
+GitHub looks for a new React Native several times a day. It tests this library with it on both platforms, and publishes
+a new version on npm if all tests pass. The [changelog](https://github.com/unofficialmohit/python-mobile-react-native/blob/main/CHANGELOG.md)
+names the version of React Native that each release was tested with.
+
+## Next steps
+
+- [Quick start](https://python-mobile.github.io/react-native/quick-start.md): from an empty folder to the first result
+- [Calling Python](https://python-mobile.github.io/react-native/calling-python.md): values, types, errors and threads
+- [Packages from PyPI](https://python-mobile.github.io/react-native/packages.md): add `requests`, `pydantic`, `lxml` and others
+
+The library uses [python-mobile](https://python-mobile.github.io/guide/introduction.md) for the work behind it. You need its own guide only for apps in
+Swift or Kotlin.
+
+
+
+---
+url: https://python-mobile.github.io/react-native/quick-start.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Quick start
+
+## 1. Install it
+
+
+```sh [npm]
+npm install python-mobile-react-native
+```
+
+```sh [yarn]
+yarn add python-mobile-react-native
+```
+
+```sh [pnpm]
+pnpm add python-mobile-react-native
+```
+
+```sh [bun]
+bun add python-mobile-react-native
+```
+
+```sh [deno]
+deno add npm:python-mobile-react-native
+```
+
+```sh [vlt]
+vlt install python-mobile-react-native
+```
+
+
+For iOS, also install the native part:
+
+**CocoaPods**
+
+```bash
+npx pod-install
+```
+
+**Swift Package Manager**
+
+```bash
+npx react-native spm update
+```
+
+## 2. Write some Python
+
+Create a folder `python` next to `package.json`:
+
+```python title="python/greetings.py"
+def greet(name, excited=False):
+    return {"text": f"Hello {name}" + ("!" if excited else ""), "length": len(name)}
+```
+
+## 3. Call it
+
+```tsx title="App.tsx"
+import { useEffect, useState } from 'react';
+import { Text } from 'react-native';
+import { Python } from 'python-mobile-react-native';
+
+type Greeting = { text: string; length: number };
+
+export default function App() {
+  const [text, setText] = useState('Starting Python…');
+
+  useEffect(() => {
+    Python.call<Greeting>('greetings', 'greet', ['Ada'], { excited: true })
+      .then((greeting) => setText(greeting.text))
+      .catch((error) => setText(String(error)));
+  }, []);
+
+  return <Text>{text}</Text>;
+}
+```
+
+The first call starts Python by itself.
+
+## 4. Build the app
+
+Build it as usual:
+
+```bash
+npx react-native run-android
+npx react-native run-ios
+```
+
+The first build downloads Python and everything else it needs, once per computer.
+
+:::tip After a change
+Build the app again after you change Python code. Reloading the JavaScript doesn't bring new Python code.
+:::
+
+## Next steps
+
+- [Add packages from PyPI](https://python-mobile.github.io/react-native/packages.md)
+- [Let TypeScript check your calls](https://python-mobile.github.io/react-native/calling-python.md#typed-modules)
+
+
+
+---
+url: https://python-mobile.github.io/react-native/python-code.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Your Python code
+
+Put your modules into a folder `python` next to `package.json`. Both platforms use the same folder.
+
+```text
+my-app/
+├── package.json
+└── python/
+    ├── greetings.py
+    ├── shop/
+    │   ├── __init__.py
+    │   └── prices.json
+    └── requirements.txt
+```
+
+Other files, such as `prices.json`, become part of the app too. Read them relative to the module:
+
+```python title="python/shop/__init__.py"
+import json
+from pathlib import Path
+
+PRICES = json.loads((Path(__file__).parent / "prices.json").read_text())
+```
+
+To use another folder, set [`projectDir`](https://python-mobile.github.io/react-native/settings.md#projectdir).
+
+## After a change
+
+Build the app again. Reloading the JavaScript doesn't bring new Python code.
+
+## Names of folders
+
+Don't let the name of a folder start with `_`. Android leaves out such folders, so the build stops and names it.
+
+## Modules that arrive later
+
+`modulePaths` adds folders that the app has created or downloaded. Python searches them before the modules that are part
+of the app:
+
+```ts
+await Python.start({ modulePaths: [folder] });
+```
+
+Check first what the App Store and Google Play allow for downloaded code.
+
+
+
+---
+url: https://python-mobile.github.io/react-native/calling-python.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Calling Python
+
+## Functions
+
+```ts
+const total = await Python.call<number>('math', 'fsum', [[0.1, 0.2]]);
+```
+
+`call` imports a module, calls its function and returns a promise of the result. Arguments are a list, and the last
+parameter passes arguments by name:
+
+```ts
+await Python.call('greetings', 'greet', ['Ada'], { excited: true });
+```
+
+The type argument says what you expect. Nothing checks it while the app runs. Without it, the result is a
+`PythonValue`.
+
+`async def` functions work too: the call runs them until they end.
+
+## Typed modules
+
+Describe a module once, and TypeScript checks every call:
+
+```ts
+import { keywords, Python, type Keywords } from 'python-mobile-react-native';
+
+type Greetings = {
+  greet(
+    name: string,
+    options?: Keywords<{ excited: boolean }>
+  ): { text: string; length: number };
+};
+
+const greetings = Python.module<Greetings>('greetings');
+const { text } = await greetings.greet('Ada', keywords({ excited: true }));
+```
+
+## Statements
+
+`run` executes statements in Python's `__main__` module. Names defined there stay available for later calls.
+
+```ts
+await Python.run('import math; answer = math.factorial(5)');
+```
+
+## Start and configuration
+
+The first call starts Python by itself. Start it yourself to do that earlier, or to configure it:
+
+```ts
+await Python.start({
+  environment: { API_URL: 'https://example.com' }, // for os.environ
+  modulePaths: [folder], // more folders with modules, such as downloaded ones
+});
+```
+
+Python starts once while the app runs. Later configurations have no effect.
+
+## Values
+
+| TypeScript | Python |
+| - | - |
+| `null`, `undefined` | `None` |
+| `boolean` | `bool` |
+| `number` | `int` if it is whole and safe (`Number.isSafeInteger`), otherwise `float` |
+| `bigint` | `int` |
+| `string` | `str` |
+| `Uint8Array`, `ArrayBuffer` | `bytes` |
+| array | `list` |
+| plain object | `dict` |
+
+The way back is the same, with these additions:
+
+- Tuples and sets become arrays.
+- An `int` that a `number` can't hold exactly becomes a `bigint`.
+
+For anything else, such as a `datetime` or a dataclass, convert it in Python first.
+
+:::note Use `type`, not `interface`
+The types of arguments accept a `type`, but not an `interface`, because others can extend it with anything.
+:::
+
+## Errors
+
+```ts
+import { PythonError, PythonException } from 'python-mobile-react-native';
+
+try {
+  await Python.call('shop', 'buy', ['book']);
+} catch (error) {
+  if (error instanceof PythonException) {
+    console.log(error.type, error.description, error.traceback); // ValueError, ...
+  } else if (error instanceof PythonError) {
+    console.log(error.code); // such as ERR_PYTHON_START
+  }
+}
+```
+
+All codes are in the [reference](https://python-mobile.github.io/react-native/api.md#pythonerror).
+
+## Threads
+
+Python runs on its own thread, so it never blocks your interface. Calls run one after another. Start a server or
+another endless task in a `threading.Thread`, otherwise later calls wait for it.
+
+Python code can also run when the app goes to the background or comes back, without `AppState`. A server needs that on an
+iPhone: see [Run a server](https://python-mobile.github.io/guide/server.md).
+
+## Output
+
+`print` writes to the system log: Logcat on Android, and the Console app on a Mac for iOS. It doesn't appear in Metro's
+terminal.
+
+## The first start
+
+On Android, the first start takes longer after every install or update, because Python's library and the packages are
+unpacked then. With Scrapy and its 47 packages that took 0.25 seconds on a Galaxy S24, and 0.15 in a
+[smaller app](https://python-mobile.github.io/guide/app-size.md). Call `Python.start()` early if that matters.
+
+
+
+---
+url: https://python-mobile.github.io/react-native/packages.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Packages from PyPI
+
+List them in `python/requirements.txt`. What they need themselves is added for you.
+
+```text title="python/requirements.txt"
+requests
+pyyaml==6.0.5
+```
+
+- **Android:** build the app.
+- **iOS:** run `npx pod-install` after every change of the file, or `npx react-native spm update` with the
+  [Swift Package Manager](https://python-mobile.github.io/react-native/swift-package-manager.md). This needs Xcode.
+
+## Exact versions
+
+The first build writes the exact versions to `python/pylock.android.toml` and `python/pylock.ios.toml`.
+
+:::tip Commit both files
+Then everybody builds the same app.
+:::
+
+To get newer versions, delete them.
+
+## Which packages work
+
+All packages that are written only in Python, and many with compiled code, such as `pydantic`, `lxml` and
+`cryptography`. See the list of [compiled packages](https://python-mobile.github.io/reference/compiled-packages.md). A package that doesn't work stops the
+build with a message that names it.
+
+Some packages, such as numpy, need a newer iOS than your app. The build says which. Then set
+[`ios.minimumVersion`](https://python-mobile.github.io/react-native/settings.md#iosminimumversion).
+
+For Scrapy, see [Crawling with Scrapy](https://python-mobile.github.io/guide/scrapy.md).
+
+## Leave out what you don't need
+
+Packages bring tests and other parts that an app never uses. The settings
+[`exclude`, `sources` and `developerTools`](https://python-mobile.github.io/react-native/settings.md#exclude) leave them out. With Scrapy, an app takes
+about 40 % less on the phone.
+
+
+
+---
+url: https://python-mobile.github.io/react-native/swift-package-manager.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Swift Package Manager
+
+React Native 0.88 and later can build an iOS app without CocoaPods. This library supports that, and has nothing to set
+up.
+
+## Move an app to it
+
+```bash
+npx react-native spm add --deintegrate
+```
+
+From then on, open the `.xcodeproj` in place of the `.xcworkspace`.
+
+## When to run `spm update`
+
+```bash
+npx react-native spm update
+```
+
+Run it:
+
+- after every change of `requirements.txt`, `pylock.ios.toml` or the [settings](https://python-mobile.github.io/react-native/settings.md)
+- after an update of this library
+- after you have cloned the app, because Git doesn't have the generated files
+
+If you forget it after a change of the packages, the settings or this library, the build stops and names the command. Changes of
+your Python modules need only a new build.
+
+## Go back to CocoaPods
+
+```bash
+npx react-native spm deinit
+npx pod-install
+```
+
+
+
+---
+url: https://python-mobile.github.io/react-native/settings.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Settings and downloads
+
+## Settings
+
+All are optional. Put them into a file next to your app's `package.json`. Your editor then completes them, and marks
+mistakes:
+
+```ts title="python-mobile.config.ts"
+import { defineConfig } from 'python-mobile-react-native/config';
+
+export default defineConfig({
+  projectDir: 'python',
+  exclude: ['**/tests', 'twisted/conch/ssh'],
+  sources: false,
+  developerTools: false,
+  ios: { minimumVersion: '17.0' },
+});
+```
+
+They take effect when you build the app again for Android, and with `npx pod-install` for iOS, or
+`npx react-native spm update` with the [Swift Package Manager](https://python-mobile.github.io/react-native/swift-package-manager.md).
+
+### Without TypeScript
+
+`python-mobile.config.ts` needs Node.js 22.18 or later. There are two other ways:
+
+- **In JavaScript:** `python-mobile.config.js`, with the same content.
+- **Without a file:** in the app's `package.json`, under `python-mobile`.
+
+```json title="package.json"
+{
+  "python-mobile": {
+    "exclude": ["**/tests"],
+    "sources": false
+  }
+}
+```
+
+Use only one of them. The build stops if it finds settings in two places, or one that it doesn't know.
+
+### `projectDir`
+
+The folder with your Python code. By default `python`.
+
+### `exclude`
+
+Files and folders of the Python packages that the app doesn't need:
+
+| Pattern | What it leaves out |
+| - | - |
+| `aiohttp` | A whole package |
+| `twisted/conch/ssh` | One part of a package |
+| `**/tests` | Every folder or file with this name, at any depth |
+| `lxml/html/diff*.so` | Files whose name fits. `*` stands for any part of a name |
+
+Compiled modules that match are left out too. A pattern that matches nothing gives a warning during the build. See
+[Leave out parts of packages](https://python-mobile.github.io/guide/app-size.md#leave-out-parts-of-packages) for the details, and
+[Crawling with Scrapy](https://python-mobile.github.io/guide/scrapy.md#make-the-app-smaller) for a complete list.
+
+### `sources`
+
+`false` leaves out the `.py` files of Python's library and of the packages, and keeps the compiled `.pyc` files that
+Python runs. By default `true`. Error messages then name the file and the line, but don't show the text of the line.
+
+### `developerTools`
+
+`false` leaves out the parts of Python's library for developers, such as `pdb`, `profiling` and `unittest`. By default
+`true`. `doctest`, `cProfile` and Scrapy's command line need them.
+
+[A smaller app](https://python-mobile.github.io/guide/app-size.md) shows how much these three settings save.
+
+### `ios.minimumVersion`
+
+For packages that need a newer iOS, such as numpy. The build says which. Your app then has to need it too.
+
+## Where the files come from
+
+| | First | If that fails |
+| - | - | - |
+| Android | Maven Central | the release on GitHub |
+| iOS | the release on GitHub | |
+
+The library names the exact version of python-mobile, and the checksums of the files for iOS. One that doesn't match is
+refused.
+
+### If your network can't reach Maven Central
+
+On Android, Gradle asks GitHub only if Maven Central doesn't have the version. If your network can't reach Maven Central
+at all, use GitHub from the start:
+
+```properties title="android/gradle.properties"
+pythonMobile.source=github
+```
+
+This works for versions of python-mobile after 0.1.0.
+
+
+
+---
+url: https://python-mobile.github.io/react-native/troubleshooting.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Troubleshooting
+
+## Build
+
+### `… has changed. Run npx react-native spm update, and then build again.`
+
+Your app uses the Swift Package Manager, and the packages or this library have changed. Run the command, then build.
+
+### `Python modules can't be copied while the build setting "User Script Sandboxing" is on.`
+
+Set **User Script Sandboxing** to **No** in the build settings of your app target.
+
+### `Python for iOS could not be prepared, see the messages above.`
+
+The real reason is further up in the output of `pod install`. Often it is a package that doesn't work on iOS, or no
+connection to GitHub.
+
+### `… has an unknown setting` or `The settings are in …`
+
+The [settings](https://python-mobile.github.io/react-native/settings.md) have a name that doesn't exist, often a misspelt one, or are in two places at
+once. The message names both.
+
+### `… in exclude matches nothing in the Python packages`
+
+This is only a warning. The pattern is misspelt, or a newer version of the package has no such file anymore. Patterns
+start at the folder with all packages: `lxml/includes`, not `includes`.
+
+### `… has compiled code, but no version for iPhones` (or `Android`)
+
+Nobody has built this package for phones. Look for another package that does the same and is written only in Python. See
+[Which packages work](https://python-mobile.github.io/react-native/packages.md#which-packages-work).
+
+### `No versions fit together`
+
+Two packages want different versions of a third one, or a version in `requirements.txt` doesn't fit to one that
+python-mobile has compiled. Remove or loosen the `==` in `requirements.txt`.
+
+### Gradle can't download python-mobile
+
+If your network can't reach Maven Central, [use GitHub instead](https://python-mobile.github.io/react-native/settings.md#if-your-network-cant-reach-maven-central).
+
+## While the app runs
+
+### `ModuleNotFoundError` for your own module
+
+Build the app again: reloading the JavaScript doesn't bring new Python files. Check also that the file is in the folder
+`python` next to `package.json`, or in your [`projectDir`](https://python-mobile.github.io/react-native/settings.md#projectdir).
+
+### `Python.start` fails on an old Android phone
+
+The phone has a 32-bit processor, for which Python has no version. The rest of your app works. Catch the error, and hide
+what needs Python.
+
+### `ModuleNotFoundError` for a part of a package or of Python
+
+Your settings leave it out. Remove the pattern from [`exclude`](https://python-mobile.github.io/react-native/settings.md#exclude), or set
+[`developerTools`](https://python-mobile.github.io/react-native/settings.md#developertools) to `true` for modules such as `unittest`.
+
+### A call never returns
+
+An earlier call is still running: calls wait for each other. See [Threads](https://python-mobile.github.io/react-native/calling-python.md#threads).
+
+### A server refuses connections after the iPhone was locked
+
+iOS has closed its port. Check it when the app comes back, and start the server again: see
+[Run a server](https://python-mobile.github.io/guide/server.md).
+
+### The library isn't found in Expo Go
+
+Expo Go can't load native libraries. Use a development build.
+
+## Nothing here helps
+
+Open an [issue on GitHub](https://github.com/unofficialmohit/python-mobile-react-native/issues) with the complete
+message, your `requirements.txt`, and the versions of this library and of React Native.
+
+
+
+---
+url: https://python-mobile.github.io/react-native/api.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# TypeScript API
+
+```ts
+import { keywords, Python, PythonError, PythonException } from 'python-mobile-react-native';
+```
+
+## Python
+
+### `Python.call`
+
+```ts
+function call<Result = PythonValue>(
+  moduleName: string,
+  name: string,
+  args?: readonly PythonArgument[],
+  named?: PythonKeywords
+): Promise<Result>;
+```
+
+Imports a module, calls one of its functions and returns the result. A coroutine, which an `async def` function returns,
+runs until it ends. Rejects with a `PythonException` when the Python code raises.
+
+The arguments are converted before the call returns its promise, so later changes to your objects have no effect.
+
+### `Python.module`
+
+```ts
+function module<Functions = AnyPythonFunctions>(name: string): PythonModule<Functions>;
+```
+
+Returns an object with the functions of a Python module, for calls that TypeScript checks. Each function returns a
+promise. Pass arguments by name with `keywords`, after all other arguments.
+
+### `Python.run`
+
+```ts
+function run(source: string): Promise<void>;
+```
+
+Runs statements in Python's `__main__` module. Names defined there stay available for later calls.
+
+### `Python.start`
+
+```ts
+function start(configuration?: PythonConfiguration): Promise<void>;
+```
+
+Starts the interpreter. `call` and `run` do that by themselves, so this is only needed for a configuration, or to have
+the start behind you before the first call. Calling it again does nothing: the first configuration stays in use. A failed
+start fails the same way every time.
+
+## keywords
+
+```ts
+function keywords<const Values extends PythonKeywords>(values: Values): Keywords<Values>;
+```
+
+Passes arguments by name to a function of `Python.module`.
+
+## PythonConfiguration
+
+| | |
+| - | - |
+| `environment` | `Record<string, string>`: values for Python's `os.environ` |
+| `modulePaths` | `string[]`: folders with more Python modules, for example ones that the app has downloaded. Python searches them before the modules that are part of the app |
+
+## PythonValue
+
+A value that Python returned.
+
+| Python | JavaScript |
+| - | - |
+| `None` | `null` |
+| `bool` | `boolean` |
+| `int` | `number`, or `bigint` outside of the range that `number` holds exactly |
+| `float` | `number` |
+| `str` | `string` |
+| `bytes`, `bytearray` | `Uint8Array` |
+| `list`, `tuple`, `set`, `frozenset` | array |
+| `dict` with text keys | object |
+
+## PythonArgument
+
+A value that can be passed to Python: `null`, `undefined`, `boolean`, `number`, `bigint`, `string`, `ArrayBuffer`, typed
+arrays, and arrays and plain objects of those.
+
+`undefined` becomes `None`, but an object's property with that value is left out.
+
+## PythonError
+
+The base class of all errors from this library. Its `code` is one of these:
+
+| Code | Meaning |
+| - | - |
+| `ERR_PYTHON_START` | The interpreter could not start |
+| `ERR_PYTHON_EXCEPTION` | Python code raised an exception. The error is a `PythonException` |
+| `ERR_PYTHON_UNSUPPORTED_RESULT` | The result holds something that has no JavaScript counterpart |
+| `ERR_PYTHON_BRIDGE` | The connection between JavaScript and Python failed |
+
+## PythonException
+
+Python code raised an exception. It extends `PythonError` with three properties:
+
+| | |
+| - | - |
+| `type` | The name of the exception's class, such as `ValueError` or `json.decoder.JSONDecodeError` |
+| `description` | What `str(exception)` returns |
+| `traceback` | The text that Python itself would print |
+
+
+
+---
+url: https://python-mobile.github.io/reference/swift.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Swift
+
+```swift
+import PythonMobile
+```
+
+Everything is `Sendable`, and every call is `async`.
+
+## Python
+
+### `Python.shared`
+
+The interpreter inside this app. A process can hold only one.
+
+### `start(_:)`
+
+```swift
+func start(_ configuration: PythonConfiguration = PythonConfiguration()) async throws
+```
+
+Starts the interpreter. Calling it again does nothing: the first configuration stays in use. Python can't be restarted
+in the same process, so a failed start fails the same way every time.
+
+### `call(_:_:_:keywords:)`
+
+```swift
+@discardableResult
+func call(
+  _ module: String,
+  _ function: String,
+  _ arguments: any PythonConvertible...,
+  keywords: [String: any PythonConvertible] = [:]
+) async throws -> PythonValue
+```
+
+Imports `module`, calls its `function` and returns the result. Throws `PythonError.exception` when the Python code
+raises.
+
+### `run(_:)`
+
+```swift
+func run(_ source: String) async throws
+```
+
+Runs statements in Python's `__main__` module. Names defined there stay available for later calls.
+
+## PythonConfiguration
+
+```swift
+init(
+  modulePaths: [URL]? = nil,
+  environment: [String: String] = [:],
+  output: Output = .systemLog
+)
+```
+
+| | |
+| - | - |
+| `modulePaths` | Folders with the app's own Python modules, searched before everything else. By default the folder `python` in the app's resources, if there is one |
+| `environment` | Values for Python's `os.environ` |
+| `output` | `.systemLog`: `print` writes to the system log, visible in Xcode and Console. `.standardOutput`: it writes to the app's standard output |
+
+## PythonValue
+
+A value that crossed the border between Swift and Python.
+
+```swift
+enum PythonValue: Equatable, Sendable {
+  case none
+  case bool(Bool)
+  case int(Int)
+  case double(Double)
+  case string(String)
+  case bytes(Data)
+  case array([PythonValue])
+  case dictionary([String: PythonValue])
+}
+```
+
+| Property | Type |
+| - | - |
+| `isNone` | `Bool` |
+| `boolValue` | `Bool?` |
+| `intValue` | `Int?` |
+| `doubleValue` | `Double?`, also when Python returned an `int` |
+| `stringValue` | `String?` |
+| `bytesValue` | `Data?` |
+| `arrayValue` | `[PythonValue]?` |
+| `dictionaryValue` | `[String: PythonValue]?` |
+
+`value["key"]` and `value[0]` return an item, or `nil` if the value is no dictionary or array, has no such key, or is
+shorter.
+
+## PythonConvertible
+
+The types that can be passed to Python: `Bool`, `Int`, `Double`, `String`, `Data`, `URL`, `PythonValue`, and optionals,
+arrays and dictionaries with text keys of those. A `URL` of a file becomes its path, any other its address.
+
+Make a type of your own convertible:
+
+```swift
+struct Book {
+  let title: String
+  let price: Double
+}
+
+extension Book: PythonConvertible {
+  var pythonValue: PythonValue {
+    .dictionary(["title": .string(title), "price": .double(price)])
+  }
+}
+```
+
+## PythonError
+
+| Case | Meaning |
+| - | - |
+| `.notStarted` | `start` has not been called |
+| `.startFailed(String)` | The interpreter could not start |
+| `.exception(type:message:traceback:)` | Python code raised an exception |
+| `.unsupportedResult(String)` | The result holds something that has no Swift counterpart, or is nested more than 200 levels deep |
+
+`localizedDescription` gives a readable text for each.
+
+
+
+---
+url: https://python-mobile.github.io/reference/kotlin.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Kotlin
+
+```kotlin
+import io.github.unofficialmohit.pythonmobile.Python
+```
+
+`start`, `call` and `run` are suspending functions. You can call them from any coroutine, also on the main thread.
+
+## Python
+
+### `start`
+
+```kotlin
+suspend fun start(context: Context, configuration: PythonConfiguration = PythonConfiguration())
+```
+
+Starts the interpreter. Calling it again does nothing: the first configuration stays in use. Python can't be restarted
+in the same process, so a failed start fails the same way every time. Throws `PythonException.StartFailed`.
+
+### `call`
+
+```kotlin
+suspend fun call(
+    module: String,
+    function: String,
+    vararg arguments: Any?,
+    keywords: Map<String, Any?> = emptyMap(),
+): PythonValue
+```
+
+Imports `module`, calls its `function` and returns the result. Throws `PythonException.Raised` when the Python code
+raises, and an `IllegalArgumentException` for an argument that [can't be converted](#pythonvalueof).
+
+### `run`
+
+```kotlin
+suspend fun run(source: String)
+```
+
+Runs statements in Python's `__main__` module. Names defined there stay available for later calls.
+
+## PythonConfiguration
+
+```kotlin
+class PythonConfiguration(
+    val modulePaths: List<File>? = null,
+    val environment: Map<String, String> = emptyMap(),
+)
+```
+
+| | |
+| - | - |
+| `modulePaths` | Folders with the app's own Python modules, searched before everything else. By default the folder `python` in the app's assets, if there is one |
+| `environment` | Values for Python's `os.environ` |
+
+## PythonValue
+
+A value that crossed the border between Kotlin and Python.
+
+| Property | Type |
+| - | - |
+| `isNone` | `Boolean` |
+| `boolValue` | `Boolean?` |
+| `intValue` | `Long?` |
+| `doubleValue` | `Double?`, also when Python returned an `int` |
+| `stringValue` | `String?` |
+| `bytesValue` | `ByteArray?` |
+| `arrayValue` | `List<PythonValue>?` |
+| `dictionaryValue` | `Map<String, PythonValue>?` |
+
+`value["key"]` and `value[0]` return an item, or `null` if the value is no dictionary or array, has no such key, or is
+shorter.
+
+### `PythonValue.of`
+
+Converts a Kotlin value. `call` does this with every argument, so you rarely need it. It accepts:
+
+- `null`, booleans, numbers, text and byte arrays
+- files, as their path
+- lists and other `Iterable`s, arrays, and maps with `String` keys
+
+Anything else throws an `IllegalArgumentException`. `PythonValue.NONE` is Python's `None`.
+
+## PythonException
+
+A sealed class, so a `when` can cover every case.
+
+| Class | Meaning |
+| - | - |
+| `NotStarted` | `start` has not been called |
+| `StartFailed` | The interpreter could not start |
+| `Raised` | Python code raised an exception |
+| `UnsupportedResult` | The result holds something that has no Kotlin counterpart, or is nested more than 200 levels deep |
+
+`Raised` has three properties:
+
+| | |
+| - | - |
+| `type` | The name of the exception's class, such as `ValueError` or `json.decoder.JSONDecodeError` |
+| `description` | What `str(exception)` returns |
+| `traceback` | The text that Python itself would print |
+
+
+
+---
+url: https://python-mobile.github.io/reference/python.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Python
+
+```python
+from python_mobile.lifecycle import on_pause, on_resume
+```
+
+The module `python_mobile` is part of every app. It doesn't exist on your computer.
+
+## python_mobile.lifecycle
+
+### `on_pause`
+
+```python
+def on_pause(function): ...
+```
+
+Calls a function without arguments whenever the app goes to the background: when another app comes to the front, the
+user goes to the home screen, or the phone is locked.
+
+Keep it short. iOS waits for your functions, but not longer than about 30 seconds, and stops the whole app afterwards.
+Everything goes on when the app comes back. Android can end an app in the background at any time.
+
+### `on_resume`
+
+```python
+def on_resume(function): ...
+```
+
+Calls a function without arguments whenever the app comes back. On iOS that can include the moment in which the app
+opens for the first time, if Python already runs then.
+
+### How the functions run
+
+Both return the function, so they work as decorators too:
+
+```python
+@on_pause
+def save():
+    Path(FILE).write_text(json.dumps(state))
+```
+
+- **Order:** one after another, in the order in which you added them. Adding the same function again changes nothing.
+- **Thread:** all on one thread that exists only for them, not on Python's main thread. They don't block your interface,
+  and don't wait for a call that is still running. An SQLite connection works only in the thread that opened it, so open
+  one of its own there.
+- **Errors:** the traceback goes to the system log, and the other functions run.
+
+The module with your functions has to be imported first. That happens with the first call to it.
+
+[Run a server](https://python-mobile.github.io/guide/server.md) shows a complete example.
+
+
+
+---
+url: https://python-mobile.github.io/reference/gradle-plugin.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Gradle plugin
+
+```kotlin title="app/build.gradle.kts"
+plugins {
+    id("com.android.application")
+    id("io.github.unofficialmohit.python-mobile") version "0.3.0"
+}
+```
+
+The plugin adds the library in the same version, and the packages from your `requirements.txt`. It works with
+versions 8 and 9 of the Android Gradle plugin.
+
+## Settings
+
+All are optional:
+
+```kotlin title="app/build.gradle.kts"
+pythonMobile {
+    requirements = file("../requirements.txt")
+    lockFile = file("../pylock.android.toml")
+    abis = setOf("arm64-v8a", "x86_64")
+    modules.from("../python")
+    exclude = listOf("**/tests")
+    sources = false
+    developerTools = false
+}
+```
+
+### `requirements`
+
+The list of Python packages. By default `requirements.txt` next to the app's build file, if there is one.
+
+### `lockFile`
+
+Where the exact versions of the packages are kept. By default `pylock.toml` next to `requirements`.
+
+### `abis`
+
+The processor types to add packages for: `arm64-v8a`, `x86_64` or both. With an empty set, the app gets none. By
+default the ones that the app is limited to with `abiFilters`, otherwise both.
+
+### `modules`
+
+The app's own Python modules, if they aren't in `src/main/assets/python`: folders, whose contents are copied into the
+app, and single files.
+
+### `exclude`
+
+Files and folders of the packages to leave out, as patterns such as `**/tests`, `twisted/conch/ssh` or
+`lxml/html/diff*.so`. By default none. See [A smaller app](https://python-mobile.github.io/guide/app-size.md#leave-out-parts-of-packages).
+
+### `sources`
+
+With `false`, the app gets only the compiled files of Python's library and of the packages, without the `.py` files. By
+default `true`. See [Leave out the sources](https://python-mobile.github.io/guide/app-size.md#leave-out-the-sources).
+
+### `developerTools`
+
+With `false`, the parts of Python's library for developers are left out, such as `pdb` and `unittest`. By default
+`true`. See [Leave out the developer tools](https://python-mobile.github.io/guide/app-size.md#leave-out-the-developer-tools).
+
+### `allowLibrary`
+
+Lets an Android library use this plugin, which is otherwise refused. It is for a library that brings Python to apps
+which don't use this plugin themselves.
+
+:::warning One module per app
+Only one module of an app can use the plugin, because two with different versions of the same package couldn't work
+together.
+:::
+
+## Tasks
+
+The build runs them by itself when they are needed.
+
+| Task | What it does |
+| - | - |
+| `lockPythonPackages` | Chooses the exact versions of the packages and writes them to the lock file. With `--upgrade`, it chooses the newest versions again |
+| `preparePythonPackages` | Downloads the packages and arranges them for the APK |
+| `copyPythonModules` | Copies the folders from `modules` into the app |
+| `slimPythonLibrary` | Creates a smaller copy of python-mobile's library. Exists only with `sources = false` or `developerTools = false` |
+
+## What it downloads
+
+The plugin downloads [uv](https://docs.astral.sh/uv/) once, and uv brings Python along. Both stay on the computer for
+all projects, in `caches/python-mobile` of Gradle's home folder. Nothing has to be installed before.
+
+
+
+---
+url: https://python-mobile.github.io/reference/command-line.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# python-mobile command
+
+It adds packages from PyPI to an iOS app, and can make Python itself smaller. Android apps don't need it, because the
+[Gradle plugin](https://python-mobile.github.io/reference/gradle-plugin.md) does the same during the build.
+
+## Install
+
+You need a Mac with Xcode, and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+```bash
+uv tool install --python 3.15 python-mobile-tools
+```
+
+To update it, run `uv tool upgrade python-mobile-tools`.
+
+## `python-mobile sync`
+
+```text
+python-mobile sync [--output FOLDER] [--lock-file FILE] [--upgrade] [--ios VERSION]
+                   [--exclude PATTERN]... [--no-sources] [--verbose] [folder]
+```
+
+Creates or updates the folder `PythonPackages` from `requirements.txt`. If nothing changed, it does nothing and needs no
+internet.
+
+| | |
+| - | - |
+| `folder` | The folder with `requirements.txt`. By default the current one |
+| `--output FOLDER` | Where to create `PythonPackages`. By default next to `requirements.txt` |
+| `--lock-file FILE` | Where to keep the exact versions. By default `pylock.toml` in `PythonPackages` |
+| `--upgrade` | Choose the newest versions again |
+| `--ios VERSION` | The oldest iOS that your app supports, such as `17.0`. Necessary only for packages that need a newer one than 15 |
+| `--exclude PATTERN` | Leave out files or folders of the packages, such as `'**/tests'`. Repeat it for more patterns. See [A smaller app](https://python-mobile.github.io/guide/app-size.md#leave-out-parts-of-packages) |
+| `--no-sources` | Only the compiled files, without the `.py` files |
+| `--verbose` | Show every program that runs |
+
+Give the same options every time. Without `--exclude`, for example, the next `sync` adds everything again.
+
+## `python-mobile slim-python`
+
+```text
+python-mobile slim-python [--output PATH] [--no-sources] [--no-developer-tools] [--verbose] library
+```
+
+Leaves parts out of Python itself. [A smaller app](https://python-mobile.github.io/guide/app-size.md#python-itself) shows how to use it with CocoaPods.
+
+| | |
+| - | - |
+| `library` | `Python.xcframework`, or the `.aar` file of python-mobile for Android |
+| `--output PATH` | Where to put the result. By default it replaces `library` |
+| `--no-sources` | Only the compiled files, without the `.py` files |
+| `--no-developer-tools` | Without the parts for developers, such as `pdb` and `unittest` |
+
+It signs the frameworks again, without a certificate. Xcode replaces that signature with yours when it builds the app.
+
+## In a Podfile
+
+```ruby title="Podfile"
+system('python-mobile', 'sync', __dir__, exception: true)
+```
+
+Every option is a text of its own: `'sync', __dir__, '--ios', '17.0'`.
+
+## What is in the folder
+
+`PythonPackages` is a local package for the Swift Package Manager and for CocoaPods at the same time. It holds the
+packages for iPhone and simulator, and `pylock.toml` with the exact versions. See
+[Packages from PyPI](https://python-mobile.github.io/guide/packages.md#ios) for how to add it to your app.
+
+
+
+---
+url: https://python-mobile.github.io/reference/compiled-packages.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Compiled packages
+
+Most packages on PyPI are written only in Python, and all of those work. Many others offer compiled code for iOS or
+Android themselves. For these, python-mobile has builds of its own:
+
+| Package | Platforms | What it is for |
+| - | - | - |
+| `bcrypt` | iOS, Android | Hashing passwords |
+| `brotli` | iOS, Android | Brotli compression |
+| `cffi` | iOS, Android | Calling C code, which other packages need |
+| `cryptography` | iOS, Android | Encryption and certificates |
+| `frostwork` | iOS, Android | Fast HTML extraction, needed by Scrapy |
+| `greenlet` | iOS, Android | Lightweight threads, needed by SQLAlchemy |
+| `lxml` | iOS, Android | XML and HTML |
+| `msgpack` | iOS, Android | The MessagePack format |
+| `orjson` | iOS, Android | Fast JSON |
+| `pillow` | Android | Images. For iOS, PyPI has it already |
+| `pycares` | iOS, Android | DNS lookups |
+| `pydantic-core` | iOS, Android | Needed by `pydantic` |
+| `pynacl` | iOS, Android | Encryption with libsodium |
+| `pyyaml` | iOS, Android | YAML |
+| `regex` | iOS, Android | Regular expressions with more features |
+| `rpds-py` | iOS | Needed by `jsonschema`. For Android, PyPI has it already |
+| `zope.interface` | iOS, Android | Needed by Twisted |
+
+Each release has one version of each. When you list one of these packages, or another package needs it, that version is
+used.
+
+`pillow` draws the letters of Arabic, Hindi and similar scripts one by one, without joining them.
+
+## How a version is chosen
+
+For each package, the first of these that fits is used:
+
+1. python-mobile's own build
+2. the compiled files on PyPI, if they exist for every device type
+3. the version without compiled code
+4. the source, if that has no compiled code either
+
+If nothing fits, the build stops and names the package.
+
+## Add another package
+
+A new package needs a recipe, which is a short file with its source and settings. The
+[development guide](https://github.com/unofficialmohit/python-mobile/blob/main/docs/DEVELOPMENT.md#packages) explains how
+to write one, and [existing ones](https://github.com/unofficialmohit/python-mobile/tree/main/packages) are examples.
+
+
+
+---
+url: https://python-mobile.github.io/changelog.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A new CPython patch release raises the
+minor version, a new CPython series (3.16) the major version.
+
+## 0.3.0 - 2027-01-02
+
+### Added
+
+- Python code learns when the app goes to the background and when it comes back, on iOS and Android: `on_pause` and
+  `on_resume` in the new module `python_mobile.lifecycle` call any function then. The functions run on a thread of their
+  own, so they don't block the interface. On an iPhone, a server needs this: iOS closes its port when the phone is
+  locked. See [Run a server](https://python-mobile.github.io/guide/server).
+
+### Fixed
+
+- With `sources = false` or `developerTools = false` in a library module, as in React Native apps, Gradle built no AAR
+  of that module: "Direct local .aar file dependencies are not supported when building an AAR".
+  `./gradlew assembleRelease` for a whole project failed because of it. Building only the app worked.
+
+## 0.2.0 - 2027-01-01
+
+### Added
+
+- Three settings make an app smaller. Without them, everything stays in as before. With Scrapy, an app takes about 40 %
+  less on a phone.
+  - `exclude` leaves out files and folders of the packages by patterns such as `**/tests`, their compiled modules
+    included. A pattern that matches nothing gives a warning.
+  - `sources = false` leaves out the `.py` files and keeps the compiled ones, which are all that Python needs.
+  - `developerTools = false` leaves out the parts of Python's library for developers, such as `pdb` and `unittest`.
+- `python-mobile sync` has the options `--exclude` and `--no-sources` for the packages of an iOS app.
+- `python-mobile slim-python` leaves the sources and the developer tools out of `Python.xcframework` and out of the
+  Android library.
+
+### Changed
+
+- The first start after an install or update is about twice as fast on Android. With Scrapy it took 0.25 seconds
+  instead of 0.5 on a Galaxy S24, because several threads unpack the packages at the same time.
+
+### Fixed
+
+- On Android, an app could fail with `ModuleNotFoundError` at every start, until it was updated or its data was
+  deleted. It happened when Android stopped the app while it deleted the files of an older version, and a later update
+  came with exactly these files again. Now a folder gets another name before it's deleted, every start removes what an
+  interrupted one left behind, and only folders that were finished are used.
+
+## 0.1.1 - 2027-01-01
+
+### Added
+
+- The release on GitHub also has the Android library and its Gradle plugin, for React Native apps that can't get them
+  from Maven Central.
+- The Gradle plugin has settings for the lock file (`lockFile`), the processor types (`abis`) and folders with Python
+  modules outside of `src/main/assets/python` (`modules`). With `allowLibrary`, an Android library can use it.
+- `python-mobile sync` has the options `--output` and `--lock-file`, to keep `PythonPackages` and the exact versions in
+  other folders.
+- `release.json` on the page of each release describes it for programs: its versions, addresses and hashes.
+
+### Fixed
+
+- The Gradle plugin works with JDK 17, which Android and React Native apps build with. Its file on Maven Central said
+  it needed Java 21, so Gradle on JDK 17 refused it.
+
+## 0.1.0 - 2026-12-30
+
+### Added
+
+- iOS library with CPython 3.15.3, for Swift Package Manager and CocoaPods. Needs iOS 15 and no build scripts.
+- Swift API: `Python.shared.start`, `call` and `run`.
+- Android library with CPython 3.15.3. Needs Android 7 (API 24).
+- Kotlin API: `Python.start`, `call` and `run`.
+- `python-mobile sync`, which adds the packages of a `requirements.txt` to an iOS app, for SPM and CocoaPods.
+  It does nothing if the packages are up to date, so a line in a Podfile can run it at every `pod install`.
+- Gradle plugin that adds the packages of a `requirements.txt` to an Android app during its build.
+- Our own iOS and Android builds of bcrypt, brotli, cffi, cryptography, frostwork, greenlet, lxml, msgpack, orjson,
+  pycares, pydantic-core, PyNaCl, PyYAML, regex and zope.interface, of Pillow for Android, and of rpds-py for iOS.
+
+
+
+---
+url: https://python-mobile.github.io/index.md
+---
+
+> For AI agents: the complete documentation index is available at https://python-mobile.github.io/llms.txt, the full documentation bundle is available at https://python-mobile.github.io/llms-full.txt.
+
+# Real Python inside your mobile app
+
+> python-mobile adds CPython 3.15 to iOS, Android and React Native apps as an ordinary dependency, with packages from PyPI.
+
+[Get started](/guide/introduction) | [React Native](/react-native/)
+
+## Features
+
+- [cpu **The complete Python**](/guide/introduction): CPython 3.15 with its whole standard library, from ssl and sqlite3 to ctypes and asyncio. It runs on the phone, also without internet.
+- [box **Packages from PyPI**](/guide/packages): List them in a requirements.txt. Large ones with compiled code work too, such as Scrapy, lxml and cryptography.
+- [download **No build phase to add**](/guide/ios): Install it with Swift Package Manager, CocoaPods, Gradle or npm. Downloads are ready to use, nothing is compiled on your computer.
+- [code **Three languages**](/guide/calling-python): Call Python from Swift, Kotlin or TypeScript. Values convert both ways, and exceptions arrive with their traceback.
+- [zap **Never in the way**](/guide/calling-python#threads): Python runs on a thread of its own. You wait for a result with await, and your interface keeps moving.
+- [shield **Ready for phones**](/guide/limits): HTTPS certificates and time zones are included, and every release passes its tests on both platforms before it is published.
+
+
